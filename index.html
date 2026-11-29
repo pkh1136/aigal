@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>AI갤 보관함</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%233b4890'/><text x='16' y='22' font-size='15' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'>AI</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <a class="logo" href="#/">AI갤 <span>보관함</span></a>
+    <button id="lock" class="ghost" type="button" hidden>잠그기</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="gate" class="card gate" hidden>
+    <h1>🔒 비밀번호를 입력하세요</h1>
+    <form id="form">
+      <input id="password" type="password" autocomplete="current-password" aria-label="비밀번호" required>
+      <label><input id="remember" type="checkbox" checked> 이 기기에서 기억하기</label>
+      <button type="submit">열기</button>
+    </form>
+    <p id="gate-error" class="error" role="alert"></p>
+  </section>
+
+  <p id="status" class="status" role="status">불러오는 중…</p>
+
+  <section id="list" class="card" hidden>
+    <div class="list-head">
+      <strong>전체글 <span id="count"></span></strong>
+      <input id="search" type="search" placeholder="제목·갤러리 검색" aria-label="제목·갤러리 검색">
+    </div>
+    <ul id="rows"></ul>
+    <p id="empty" class="status" hidden>글이 없어요.</p>
+  </section>
+
+  <section id="view" hidden>
+    <nav class="pager">
+      <a href="#/">← 목록</a>
+      <span>
+        <a id="older">‹ 이전 글</a>
+        <a id="newer">다음 글 ›</a>
+      </span>
+    </nav>
+    <iframe id="frame" title="게시글" sandbox="allow-same-origin"></iframe>
+  </section>
+</main>
+
+<footer class="wrap">Claude가 매일 아침 만드는 개인용 패러디 게시글 모음입니다. 실제 디시인사이드와 무관합니다.</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
