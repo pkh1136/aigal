@@ -4,8 +4,11 @@
 
 ## 새 글 추가
 
+매일 도는 Claude Code 루틴이 Gmail에서 아직 없는 글을 읽은 뒤 실행합니다.
+
 ```
-node scripts/add-post.mjs --html mail.html --title-file title.txt
+node scripts/sync.mjs check <메일 date> ...
+node scripts/sync.mjs add
 git add data && git commit -m "새 글" && git push
 ```
 
