@@ -72,6 +72,42 @@ function fitFrame() {
   frame.style.height = `${body.scrollHeight + 2}px`;
 }
 
+// 메일 원본은 그대로 두고, 화면에 보일 때만 안내문을 빼고 추천/비추 버튼을 살린다.
+function enhanceFrame() {
+  const doc = $('frame').contentDocument;
+  if (!doc || !currentPost) return;
+  for (const row of doc.querySelectorAll('tr')) {
+    if (!row.querySelector('tr') && row.textContent.includes('개인용 패러디 게시글입니다')) row.remove();
+  }
+  const key = `aigal-vote-${currentPost.id}`;
+  let mine = null;
+  try { mine = localStorage.getItem(key); } catch { /* 저장 불가 */ }
+  const buttons = {};
+  for (const label of doc.querySelectorAll('div')) {
+    const kind = label.children.length === 0 && (label.textContent.includes('개념 추천') ? 'up'
+      : label.textContent.includes('비추') ? 'down' : null);
+    const circle = kind && label.previousElementSibling?.querySelector('td[bgcolor]');
+    if (circle) buttons[kind] = { circle, box: label.closest('table'), n: Number(circle.textContent.trim()) || 0 };
+  }
+  const paint = () => {
+    for (const [kind, b] of Object.entries(buttons)) {
+      b.circle.textContent = b.n + (mine === kind ? 1 : 0);
+      b.box.style.cursor = 'pointer';
+      b.box.style.background = mine === kind ? '#e8ebfa' : '';
+    }
+  };
+  for (const [kind, b] of Object.entries(buttons)) {
+    b.box.addEventListener('click', () => {
+      mine = mine === kind ? null : kind;
+      try { mine ? localStorage.setItem(key, mine) : localStorage.removeItem(key); } catch { /* 저장 불가 */ }
+      paint();
+    });
+  }
+  paint();
+}
+
+let currentPost = null;
+
 async function showPost(post) {
   show('view');
   $('status').textContent = '불러오는 중…';
@@ -82,6 +118,7 @@ async function showPost(post) {
     if (other) $(id).href = `#/p/${other.id}`;
     else $(id).removeAttribute('href');
   }
+  currentPost = post;
   // 스크립트 실행이 막힌 iframe 안에서 메일 원본 모양 그대로 보여준다.
   $('frame').srcdoc = '<!doctype html><html lang="ko"><head><meta charset="utf-8">'
     + '<style>body{margin:0;overflow-x:auto;overflow-wrap:anywhere}</style></head><body>'
@@ -153,7 +190,7 @@ $('lock').addEventListener('click', async () => {
   askPassword();
 });
 $('search').addEventListener('input', renderList);
-$('frame').addEventListener('load', fitFrame);
+$('frame').addEventListener('load', () => { enhanceFrame(); fitFrame(); });
 window.addEventListener('resize', fitFrame);
 window.addEventListener('hashchange', route);
 
