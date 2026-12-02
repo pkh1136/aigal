@@ -681,7 +681,9 @@ function enhanceFrame(doc, post) {
     const kind = label.children.length === 0 && (label.textContent.includes('개념 추천') ? 'up'
       : label.textContent.includes('비추') ? 'down' : null);
     const circle = kind && label.previousElementSibling?.querySelector('td[bgcolor]');
-    if (circle) buttons[kind] = { circle, box: label.closest('table'), n: Number(circle.textContent.trim()) || 0 };
+    // 추천·비추는 같은 표의 서로 다른 칸에 있다. 표 전체를 누를 곳으로 잡으면 한 번 클릭에
+    // 두 버튼이 모두 반응해 서로 상쇄되므로, 숫자와 글자를 함께 감싼 가장 작은 칸만 잡는다.
+    if (circle) buttons[kind] = { circle, box: label.parentElement, n: Number(circle.textContent.trim()) || 0 };
   }
   const paint = () => {
     for (const [kind, b] of Object.entries(buttons)) {
