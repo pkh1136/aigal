@@ -64,6 +64,16 @@ function fakeDates(n) {
   return dates;
 }
 
+// 추천·비추 배치는 메일마다 다를 수 있어 세 가지를 번갈아 쓴다.
+// 0: 서로 다른 칸 / 1: 한 칸에 나란히 / 2: 비추를 감싼 칸 안에 추천이 들어 있음
+function voteHtml(i) {
+  const up = `<div><table><tr><td bgcolor="#3b4890" style="color:#fff">${i % 7}</td></tr></table></div><div>개념 추천</div>`;
+  const down = `<div><table><tr><td bgcolor="#888" style="color:#fff">${i % 3}</td></tr></table></div><div>비추</div>`;
+  if (i % 3 === 1) return `<tr><td><table><tr><td>${up}${down}</td></tr></table></td></tr>`;
+  if (i % 3 === 2) return `<tr><td><table><tr><td><table><tr><td>${up}</td></tr></table>${down}</td></tr></table></td></tr>`;
+  return `<tr><td><table><tr><td>\n  ${up}\n</td><td>\n  ${down}\n</td></tr></table></td></tr>`;
+}
+
 function fakeHtml(i, title) {
   const para = (k) => Array.from({ length: 8 }, (_, j) => WORDS[(i * 3 + k * 5 + j * 7) % WORDS.length]).join('은 ') + '이다.';
   return `<table width="100%" style="font-family:sans-serif;background:url(https://tracker.example/bg.png)">
@@ -75,11 +85,7 @@ function fakeHtml(i, title) {
 <img src="https://tracker.example/pixel.gif" width="1" height="1">
 <script>alert('이 스크립트는 실행되면 안 된다')</script>
 <p onclick="alert(1)">이 문단의 onclick도 지워져야 한다.</p></td></tr>
-<tr><td><table><tr><td>
-  <div><table><tr><td bgcolor="#3b4890" style="color:#fff">${i % 7}</td></tr></table></div><div>개념 추천</div>
-</td><td>
-  <div><table><tr><td bgcolor="#888" style="color:#fff">${i % 3}</td></tr></table></div><div>비추</div>
-</td></tr></table></td></tr>
+${voteHtml(i)}
 <tr><td style="font-size:11px;color:#999">이 메일은 개인용 패러디 게시글입니다. (가짜 데이터)</td></tr>
 </table>`;
 }

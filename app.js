@@ -681,23 +681,39 @@ function enhanceFrame(doc, post) {
     const kind = label.children.length === 0 && (label.textContent.includes('개념 추천') ? 'up'
       : label.textContent.includes('비추') ? 'down' : null);
     const circle = kind && label.previousElementSibling?.querySelector('td[bgcolor]');
-    // 추천·비추는 같은 표의 서로 다른 칸에 있다. 표 전체를 누를 곳으로 잡으면 한 번 클릭에
-    // 두 버튼이 모두 반응해 서로 상쇄되므로, 숫자와 글자를 함께 감싼 가장 작은 칸만 잡는다.
-    if (circle) buttons[kind] = { circle, box: label.parentElement, n: Number(circle.textContent.trim()) || 0 };
+    if (circle) buttons[kind] = { circle, label, n: Number(circle.textContent.trim()) || 0 };
+  }
+  // 누를 곳은 "다른 버튼을 품지 않는 가장 큰 조상"으로 잡는다. 메일마다 두 버튼이 다른 칸에
+  // 있기도, 한 칸에 나란히 있기도, 한쪽 칸 안에 다른 쪽이 들어 있기도 해서, 단순히 부모나 표를
+  // 잡으면 한 번 클릭에 두 버튼이 다 반응해 늦게 붙은 쪽(비추)만 남는다.
+  const all = Object.values(buttons);
+  for (const b of all) {
+    const others = all.filter((o) => o !== b);
+    const clashes = (el) => others.some((o) => el.contains(o.label) || el.contains(o.circle));
+    let box = b.label;
+    while (box.parentElement && box.parentElement !== doc.body && !clashes(box.parentElement)) box = box.parentElement;
+    // 라벨 혼자 남았다면(부모를 다른 버튼과 공유) 숫자 칸과 라벨을 각각 누를 곳으로 쓴다.
+    b.parts = box === b.label ? [b.label.previousElementSibling, b.label] : [box];
   }
   const paint = () => {
     for (const [kind, b] of Object.entries(buttons)) {
       b.circle.textContent = b.n + (mine === kind ? 1 : 0);
-      b.box.style.cursor = 'pointer';
-      b.box.style.background = mine === kind ? '#e8ebfa' : '';
+      for (const part of b.parts) {
+        part.style.cursor = 'pointer';
+        part.style.userSelect = 'none';
+        part.style.background = mine === kind ? '#e8ebfa' : '';
+      }
     }
   };
   for (const [kind, b] of Object.entries(buttons)) {
-    b.box.addEventListener('click', () => {
-      mine = mine === kind ? null : kind;
-      try { if (mine) localStorage.setItem(key, mine); else localStorage.removeItem(key); } catch { /* 저장 불가 */ }
-      paint();
-    });
+    for (const part of b.parts) {
+      part.addEventListener('click', (e) => {
+        e.stopPropagation(); // 바깥 칸에 붙은 다른 버튼까지 올라가지 않게
+        mine = mine === kind ? null : kind;
+        try { if (mine) localStorage.setItem(key, mine); else localStorage.removeItem(key); } catch { /* 저장 불가 */ }
+        paint();
+      });
+    }
   }
   paint();
 }
