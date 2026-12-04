@@ -676,12 +676,23 @@ function enhanceFrame(doc, post) {
   const key = `aigal-vote-${post.id}`;
   let mine = null;
   try { mine = localStorage.getItem(key); } catch { /* 저장 불가 */ }
+  // 메일마다 버튼 글자("개념 추천 👍", "👍 개추", "비추 👎" …)와 태그(div·td)가 달라서,
+  // 이모지·공백을 뺀 글자가 정확히 버튼 이름인 가장 안쪽 요소를 찾는다.
+  // ("개념글추천위원"처럼 단어가 들어 있기만 한 글자는 버튼이 아니다.)
+  const KIND = { 개념추천: 'up', 개추: 'up', 추천: 'up', 비추: 'down', 비추천: 'down' };
+  const kindOf = (el) => KIND[el.textContent.replace(/[^\p{L}\p{N}]/gu, '')] ?? null;
+  const isCount = (el) => el.children.length === 0 && /^\d[\d,]*$/.test(el.textContent.trim());
   const buttons = {};
-  for (const label of doc.querySelectorAll('div')) {
-    const kind = label.children.length === 0 && (label.textContent.includes('개념 추천') ? 'up'
-      : label.textContent.includes('비추') ? 'down' : null);
-    const circle = kind && label.previousElementSibling?.querySelector('td[bgcolor]');
-    if (circle) buttons[kind] = { circle, label, n: Number(circle.textContent.trim()) || 0 };
+  for (const label of doc.body.querySelectorAll('*')) {
+    const kind = kindOf(label);
+    if (!kind || buttons[kind] || [...label.children].some(kindOf)) continue;
+    // 라벨에서 위로 올라가며 처음 만나는 숫자(동그라미)를 그 버튼의 숫자로 쓴다.
+    let circle = null;
+    for (let up = label.parentElement; up && up !== doc.body && !circle; up = up.parentElement) {
+      const counts = [...up.querySelectorAll('*')].filter(isCount);
+      circle = counts.filter((c) => c.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).pop() ?? counts[0] ?? null;
+    }
+    if (circle) buttons[kind] = { circle, label, n: Number(circle.textContent.replace(/,/g, '')) || 0 };
   }
   // 누를 곳은 "다른 버튼을 품지 않는 가장 큰 조상"으로 잡는다. 메일마다 두 버튼이 다른 칸에
   // 있기도, 한 칸에 나란히 있기도, 한쪽 칸 안에 다른 쪽이 들어 있기도 해서, 단순히 부모나 표를
@@ -693,11 +704,11 @@ function enhanceFrame(doc, post) {
     let box = b.label;
     while (box.parentElement && box.parentElement !== doc.body && !clashes(box.parentElement)) box = box.parentElement;
     // 라벨 혼자 남았다면(부모를 다른 버튼과 공유) 숫자 칸과 라벨을 각각 누를 곳으로 쓴다.
-    b.parts = box === b.label ? [b.label.previousElementSibling, b.label] : [box];
+    b.parts = box === b.label ? [b.circle, b.label] : [box];
   }
   const paint = () => {
     for (const [kind, b] of Object.entries(buttons)) {
-      b.circle.textContent = b.n + (mine === kind ? 1 : 0);
+      b.circle.textContent = (b.n + (mine === kind ? 1 : 0)).toLocaleString('en-US');
       for (const part of b.parts) {
         part.style.cursor = 'pointer';
         part.style.userSelect = 'none';
