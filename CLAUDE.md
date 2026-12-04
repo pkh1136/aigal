@@ -17,7 +17,8 @@
 - 메일 HTML은 js/mail.js로 정리한 뒤 sandbox iframe에 넣는다. innerHTML에 평문을 직접 넣지 않는다.
 
 ## 작업 방식
-- 수정은 별도 브랜치에서 한다 (main에는 매일 루틴이 push한다).
+- 수정은 main에 바로 커밋해 push한다. PR은 만들지 않는다.
+- push 전에 최신 main을 받아 합친다 (매일 아침 루틴도 main에 push한다). push가 거절되면 `git pull --rebase origin main` 후 다시 push한다.
 - 테스트에는 실제 data/와 비밀번호를 쓰지 않는다. scripts/dev/make-fixture.mjs로 가짜 보관함을 만들고 scripts/dev/serve.mjs로 확인한다.
-- 수정이 끝나면 사용자에게 묻지 말고 PR을 만들어 main에 머지하고, GitHub Pages 배포가 끝났는지 확인한 뒤 결과를 알린다.
+- 수정이 끝나면 사용자에게 묻지 말고 main에 push하고, GitHub Pages 배포가 끝났는지 확인한 뒤 결과를 알린다.
 - 커밋 전 git diff로 data/, data/key.json, lib/crypto.js, scripts/sync.mjs에 변경이 없는지 확인한다.
