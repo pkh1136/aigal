@@ -33,3 +33,27 @@ export const loadIds = (key) => {
   const value = load(key, []);
   return Array.isArray(value) ? value.filter((id) => typeof id === 'string' && ID.test(id)) : [];
 };
+
+// 글별 추천/비추: 키 aigal-vote-<글 ID>, 값 'up' | 'down'.
+// 예전부터 따옴표 없는 글자로 저장해 왔으므로 그 형식을 그대로 쓰고, JSON 형식("up")도 읽는다.
+const VOTES = new Set(['up', 'down']);
+export function loadVote(id) {
+  if (!ID.test(id)) return null;
+  try {
+    const raw = localStorage.getItem(`${PREFIX}vote-${id}`);
+    const value = raw?.startsWith('"') ? JSON.parse(raw) : raw;
+    return VOTES.has(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveVote(id, value) {
+  if (!ID.test(id)) return;
+  try {
+    if (VOTES.has(value)) localStorage.setItem(`${PREFIX}vote-${id}`, value);
+    else localStorage.removeItem(`${PREFIX}vote-${id}`);
+  } catch {
+    // 저장할 수 없으면 이번 화면에서만 반영한다.
+  }
+}

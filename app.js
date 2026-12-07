@@ -2,13 +2,13 @@
 // 원칙: 복호화된 제목·본문, 비밀번호, 키는 메모리에만 둔다. 잠그면 모두 버린다.
 //       localStorage에는 설정값, 글 ID, 횟수만 둔다. 콘솔에는 인사말 말고 아무것도 찍지 않는다.
 import { openVault } from './js/vault.js';
-import { load, loadIds, purgeLegacyKeyStore, save } from './js/store.js';
+import { load, loadIds, loadVote, purgeLegacyKeyStore, save, saveVote } from './js/store.js';
 import {
-  asciiLower, choseong, findRanges, highlight, htmlToText, isChoseongQuery, snippetOf, templateWords, topWords,
+  asciiLower, choseong, findRanges, highlight, isChoseongQuery, mailText, snippetOf, templateWords, topWords,
 } from './js/text.js';
 import {
-  addDays, dayOf, daysBetween, dotted, isDay, localDay, monthDayDistance, normalizeDate, seededIndex, timeOf,
-  todayKst, weekday,
+  addDays, dayOf, daysBetween, dotted, isDay, localDay, normalizeDate, ON_THIS_DAY_RANGE, pickOnThisDay, seededIndex,
+  timeOf, todayKst, weekday,
 } from './js/dates.js';
 import { computeStats } from './js/stats.js';
 import { revealImage, sanitizeMail } from './js/mail.js';
@@ -260,7 +260,9 @@ function finishLoad() {
   s.loaded = true;
   const newest = s.posts[0]?.id;
   const lastSeen = load('lastseen', null);
-  s.newCount = typeof lastSeen === 'string' ? s.posts.filter((p) => p.id > lastSeen).length : 0;
+  // 덮어쓰기 전 값은 이번 잠금 해제 동안 메모리에만 두고 'NEW' 표시에 쓴다.
+  s.lastSeen = typeof lastSeen === 'string' ? lastSeen : null;
+  s.newCount = s.lastSeen ? s.posts.filter((p) => p.id > s.lastSeen).length : 0;
   if (newest) save('lastseen', newest);
   $('footer').textContent = s.posts.length
     ? `📮 ${s.posts.length}통 보관 중, 마지막 도착 ${dayOf(s.posts[0])}`
@@ -404,6 +406,9 @@ function renderHome() {
 }
 
 const postLink = (post, cls = '') => h('a', { class: cls, href: `#/p/${post.id}` }, post.title || '(제목 없음)');
+// 지난 방문 이후 도착했고 아직 안 읽은 글
+const isNew = (post) => Boolean(session?.lastSeen) && post.id > session.lastSeen && !readSet.has(post.id);
+const newTag = () => h('span', { class: 'tag-new', title: '지난 방문 이후 새로 온 편지' }, 'NEW');
 const metaLine = (post, ...extra) => [`${dotted(dayOf(post))} ${timeOf(post)}`, post.gallery, ...extra].filter(Boolean).join(' · ');
 
 function renderToday() {
@@ -412,7 +417,7 @@ function renderToday() {
   const isToday = dayOf(latest) === todayKst();
   const st = getStats();
   fill($('today'),
-    h('p', { class: 'eyebrow' }, isToday ? '☀️ 오늘 아침 도착' : '📭 오늘 편지는 아직 오는 중'),
+    h('p', { class: 'eyebrow' }, isToday ? '☀️ 오늘 아침 도착' : '📭 오늘 편지는 아직 오는 중', isNew(latest) ? newTag() : null),
     postLink(latest, 'today-title'),
     h('p', { class: 'meta' }, isToday ? metaLine(latest) : `가장 최근 편지 · ${metaLine(latest)}`),
     h('div', { class: 'chips' },
@@ -435,52 +440,56 @@ function renderPick() {
 }
 
 function renderOnThisDay() {
-  const today = todayKst();
-  const old = session.posts.filter((p) => daysBetween(dayOf(p), today) >= 330);
+  const pick = pickOnThisDay(session.posts, todayKst());
   const box = $('onthisday');
-  if (!old.length) {
-    const first = dayOf(session.posts.at(-1));
-    const opens = `${Number(first.slice(0, 4)) + 1}${first.slice(4)}`;
-    fill(box,
-      h('p', { class: 'eyebrow' }, '📆 이날의 패러디'),
+  const eyebrow = h('p', { class: 'eyebrow' }, '📆 이날의 패러디');
+  if (pick.state === 'waiting') {
+    fill(box, eyebrow,
       h('p', { class: 'mini-title' }, '아직 1년 묵은 편지가 없어요'),
-      h('p', { class: 'hint' }, `${dotted(opens)}부터 "1년 전 오늘"이 열려요. 숙성 중 ⏳`),
-    );
+      h('p', { class: 'hint' }, `${dotted(pick.opens)}부터 "1년 전 오늘"이 열려요. 숙성 중 ⏳`));
     return;
   }
-  let hits = old.filter((p) => dayOf(p).slice(5) === today.slice(5));
-  const exact = hits.length > 0;
-  if (!exact) {
-    const best = Math.min(...old.map((p) => monthDayDistance(dayOf(p), today)));
-    hits = old.filter((p) => monthDayDistance(dayOf(p), today) === best);
+  if (pick.state === 'none') {
+    fill(box, eyebrow,
+      h('p', { class: 'mini-title' }, '1년 전 이맘때 편지는 없어요'),
+      h('p', { class: 'hint' }, `앞뒤 ${ON_THIS_DAY_RANGE}일 안에 도착한 편지가 없었어요. 랜덤으로 하나 뽑아 볼까요? 🎲`));
+    return;
   }
-  const items = hits.map((p) => {
-    const years = Math.max(1, Math.round(daysBetween(dayOf(p), today) / 365));
-    return h('li', {}, h('span', { class: 'ago' }, exact ? `${years}년 전 오늘` : `${years}년 전 ${dotted(dayOf(p)).slice(5)}`), ' ', postLink(p));
-  });
-  fill(box,
-    h('p', { class: 'eyebrow' }, '📆 이날의 패러디'),
+  const exact = pick.state === 'exact';
+  const items = pick.items.map(({ post, years }) => h('li', {},
+    h('span', { class: 'ago' }, exact ? `${years}년 전 오늘` : `${years}년 전 ${dotted(dayOf(post)).slice(5)}`), ' ', postLink(post)));
+  fill(box, eyebrow,
     h('ul', { class: 'ago-list' }, items),
-    exact ? null : h('p', { class: 'hint' }, '같은 날 편지가 없어서 가장 가까운 날로 골랐어요.'),
-  );
+    exact ? null : h('p', { class: 'hint' }, '같은 날 편지가 없어서 가장 가까운 날로 골랐어요.'));
 }
 
 // ----- 검색 (메모리에서만. 검색어는 해시·저장소에 넣지 않는다)
+// 본문 스니펫은 메일 머리말(제목 반복·작성자·조회수 줄) 뒤에서 고른다.
+// 머리말에만 있는 말이면 글은 찾되, 제목에서 이미 보인 경우에는 스니펫을 생략한다.
+function bodyHit(text, hay, needle, titleHit) {
+  if (!text) return { found: false, snip: null };
+  const after = findRanges(hay, needle, 1, text.start);
+  if (after.length) return { found: true, snip: snippetOf(text.text, after[0], 30, 80, text.start) };
+  const anywhere = findRanges(hay, needle, 1);
+  if (!anywhere.length) return { found: false, snip: null };
+  return { found: true, snip: titleHit ? null : snippetOf(text.text, anywhere[0]) };
+}
+
 function matchPost(post, query) {
   const text = session.texts.get(post.id);
   if (isChoseongQuery(query)) {
     const needle = query.replace(/\s+/g, '');
     const title = findRanges(choseong(post.title), needle);
-    const body = text ? findRanges(text.cho, needle, 1) : [];
-    if (!title.length && !body.length) return null;
-    return { title, snip: body.length ? snippetOf(text.text, body[0]) : null };
+    const body = bodyHit(text, text?.cho, needle, title.length > 0);
+    if (!title.length && !body.found) return null;
+    return { title, snip: body.snip };
   }
   const needle = asciiLower(query);
   const title = findRanges(asciiLower(post.title), needle);
   const gallery = findRanges(asciiLower(post.gallery), needle, 1);
-  const body = text ? findRanges(text.lower, needle, 1) : [];
-  if (!title.length && !gallery.length && !body.length) return null;
-  return { title, snip: body.length ? snippetOf(text.text, body[0]) : null };
+  const body = bodyHit(text, text?.lower, needle, title.length > 0 || gallery.length > 0);
+  if (!title.length && !gallery.length && !body.found) return null;
+  return { title, snip: body.snip };
 }
 
 function renderList() {
@@ -494,12 +503,19 @@ function renderList() {
     .filter((p) => (!from || dayOf(p) >= from) && (!to || dayOf(p) <= to) && (!hideRead || !readSet.has(p.id)))
     .map((p) => ({ post: p, hit: query ? matchPost(p, query) : {} }))
     .filter((r) => r.hit);
+  // 검색 중에는 위쪽 카드(오늘 편지·오늘의 추천·이날의 패러디)를 숨겨서 결과가 바로 보이게 한다.
+  const searching = query.length > 0;
+  const wasSearching = $('today').hidden;
+  $('today').hidden = searching;
+  $('home-grid').hidden = searching;
+  if (searching && !wasSearching && current.view === 'home') $('search').scrollIntoView({ block: 'nearest' });
   if (sort === 'old') results = results.reverse();
   else if (sort === 'title') results.sort((a, b) => a.post.title.localeCompare(b.post.title, 'ko'));
 
   $('count').textContent = results.length;
   $('rows').replaceChildren(...results.map(({ post, hit }) => {
     const title = h('span', { class: 'title' });
+    if (isNew(post)) title.append(newTag());
     highlight(title, post.title || '(제목 없음)', hit.title);
     const read = readSet.has(post.id);
     const kids = [title, h('span', { class: 'meta' }, metaLine(post, read ? '읽음' : null))];
@@ -574,12 +590,13 @@ function ensureIndexing() {
         const post = queue.shift();
         if (s.texts.has(post.id)) continue;
         let text = '';
+        let start = 0;
         try {
-          text = htmlToText(await getBody(post.id));
+          ({ text, start } = mailText(await getBody(post.id), post.title));
         } catch {
           if (s !== session) return;
         }
-        s.texts.set(post.id, { text, lower: asciiLower(text), cho: choseong(text) });
+        s.texts.set(post.id, { text, start, lower: asciiLower(text), cho: choseong(text) });
         s.words = null;
         onIndexProgress();
       }
@@ -619,13 +636,17 @@ async function showPost(post) {
   updateReadProgress();
   document.title = `${post.title} - AI갤 보관함`;
   const i = session.posts.indexOf(post);
-  for (const [id, other] of [['older', session.posts[i + 1]], ['newer', session.posts[i - 1]]]) {
-    if (other) $(id).href = `#/p/${other.id}`;
-    else $(id).removeAttribute('href');
+  // 위쪽 pager와 글 끝 pager가 같은 링크를 쓴다.
+  for (const [ids, other] of [[['older', 'older-bottom'], session.posts[i + 1]], [['newer', 'newer-bottom'], session.posts[i - 1]]]) {
+    for (const id of ids) {
+      if (other) $(id).href = `#/p/${other.id}`;
+      else $(id).removeAttribute('href');
+    }
   }
   const frame = $('frame');
   frame.removeAttribute('srcdoc');
   frame.hidden = true;
+  $('pager-bottom').hidden = true;
   $('show-images').hidden = true;
   $('frame-status').replaceChildren(h('p', { class: 'quip' }, '✉️ 봉투 여는 중…'));
 
@@ -648,6 +669,7 @@ async function showPost(post) {
   const clean = sanitizeMail(html);
   $('frame-status').replaceChildren();
   frame.hidden = false;
+  $('pager-bottom').hidden = false;
   frame.srcdoc = clean.page;
   imagesLeft = clean.images;
   updateImageButton();
@@ -673,9 +695,7 @@ function enhanceFrame(doc, post) {
   for (const row of doc.querySelectorAll('tr')) {
     if (!row.querySelector('tr') && row.textContent.includes('개인용 패러디 게시글입니다')) row.remove();
   }
-  const key = `aigal-vote-${post.id}`;
-  let mine = null;
-  try { mine = localStorage.getItem(key); } catch { /* 저장 불가 */ }
+  let mine = loadVote(post.id);
   // 메일마다 버튼 글자("개념 추천 👍", "👍 개추", "비추 👎" …)와 태그(div·td)가 달라서,
   // 이모지·공백을 뺀 글자가 정확히 버튼 이름인 가장 안쪽 요소를 찾는다.
   // ("개념글추천위원"처럼 단어가 들어 있기만 한 글자는 버튼이 아니다.)
@@ -721,7 +741,7 @@ function enhanceFrame(doc, post) {
       part.addEventListener('click', (e) => {
         e.stopPropagation(); // 바깥 칸에 붙은 다른 버튼까지 올라가지 않게
         mine = mine === kind ? null : kind;
-        try { if (mine) localStorage.setItem(key, mine); else localStorage.removeItem(key); } catch { /* 저장 불가 */ }
+        saveVote(post.id, mine);
         paint();
       });
     }
@@ -834,6 +854,8 @@ function showStats() {
   requestAnimationFrame(() => { wrap.scrollLeft = wrap.scrollWidth; });
 }
 
+const CALENDAR_COMPACT_WEEKS = 12;
+
 function renderStats() {
   const st = getStats();
   const calendar = $('calendar');
@@ -849,36 +871,48 @@ function renderStats() {
   const start = addDays(st.first, -weekday(st.first));
   const end = addDays(today, 6 - weekday(today));
   const weeks = (daysBetween(start, end) + 1) / 7;
+  // 12주가 안 되면 잔디 대신 큰 칸의 달력(한 줄 = 한 주)으로 그려 카드 폭을 채운다.
+  const compact = weeks < CALENDAR_COMPACT_WEEKS;
+  calendar.classList.toggle('cal', compact);
+  months.classList.toggle('cal', compact);
   calendar.style.setProperty('--weeks', weeks);
   months.style.setProperty('--weeks', weeks);
 
-  // 1일이 들어 있는 주에만 월 이름을 단다. 바로 앞 이름과 너무 가까우면 건너뛴다.
-  const labels = [];
-  let lastAt = -9;
-  for (let w = 0; w < weeks; w++) {
-    const firstOfMonth = Array.from({ length: 7 }, (_, d) => addDays(start, w * 7 + d)).find((day) => day.endsWith('-01'));
-    if (!firstOfMonth || w - lastAt < 3) continue;
-    lastAt = w;
-    const label = h('span', {}, `${Number(firstOfMonth.slice(5, 7))}월`);
-    label.style.gridColumn = `${w + 1} / span 3`;
-    label.style.gridRow = '1';
-    labels.push(label);
+  if (compact) {
+    months.replaceChildren(...['일', '월', '화', '수', '목', '금', '토'].map((d) => h('span', {}, d)));
+  } else {
+    // 1일이 들어 있는 주에만 월 이름을 단다. 바로 앞 이름과 너무 가까우면 건너뛴다.
+    const labels = [];
+    let lastAt = -9;
+    for (let w = 0; w < weeks; w++) {
+      const firstOfMonth = Array.from({ length: 7 }, (_, d) => addDays(start, w * 7 + d)).find((day) => day.endsWith('-01'));
+      if (!firstOfMonth || w - lastAt < 3) continue;
+      lastAt = w;
+      const label = h('span', {}, `${Number(firstOfMonth.slice(5, 7))}월`);
+      label.style.gridColumn = `${w + 1} / span 3`;
+      label.style.gridRow = '1';
+      labels.push(label);
+    }
+    months.replaceChildren(...labels);
   }
-  months.replaceChildren(...labels);
 
+  // 칸 색은 읽음 여부: 모두 읽음 = 채움, 안 읽은 글이 있음 = 테두리, 글 없음 = 빈칸. 2통 이상인 날은 점.
   const cells = [];
   for (let i = 0; i < weeks * 7; i++) {
     const day = addDays(start, i);
     const list = st.byDay.get(day) ?? [];
-    const level = Math.min(3, list.length);
+    const unread = list.filter((p) => !readSet.has(p.id)).length;
     const off = day > today || day < st.first;
+    const state = !list.length ? '' : unread ? ' unread' : ' read';
+    const status = !list.length ? '' : unread ? `안 읽음 ${unread}통` : '모두 읽음';
+    const label = day.endsWith('-01') || i === 0 ? `${Number(day.slice(5, 7))}/${Number(day.slice(8))}` : String(Number(day.slice(8)));
     const cell = h('button', {
       type: 'button',
-      class: `cell l${level}${off ? ' off' : ''}${day === today ? ' today' : ''}`,
-      title: `${dotted(day)} · ${list.length}통`,
-      'aria-label': `${dotted(day)} 편지 ${list.length}통`,
+      class: `cell${state}${list.length > 1 ? ' multi' : ''}${off ? ' off' : ''}${day === today ? ' today' : ''}`,
+      title: `${dotted(day)} · ${list.length}통${status ? ` · ${status}` : ''}`,
+      'aria-label': `${dotted(day)} 편지 ${list.length}통${status ? `, ${status}` : ''}`,
       disabled: !list.length,
-    });
+    }, compact ? h('span', { class: 'cell-day', 'aria-hidden': 'true' }, label) : null);
     if (list.length) {
       cell.addEventListener('click', () => {
         location.hash = list.length === 1 ? `#/p/${list[0].id}` : `#/?from=${day}&to=${day}`;
@@ -930,15 +964,26 @@ function renderWords() {
   }
   const max = top[0][1];
   fill($('words'),
-    h('div', { class: 'chips' }, top.slice(0, 10).map(([w, n]) => h('span', { class: 'chip' }, `${w} ${n}`))),
     h('ol', { class: 'bars' }, top.map(([w, n]) => {
       const bar = h('span', { class: 'bar-fill' });
       bar.style.width = `${Math.max(4, (n / max) * 100)}%`;
-      return h('li', {}, h('span', { class: 'bar-label' }, w), h('span', { class: 'bar-track' }, bar), h('span', { class: 'bar-n' }, String(n)));
+      return h('li', {}, h('button', {
+        type: 'button', class: 'bar-row', title: `"${w}"(으)로 검색`, 'aria-label': `${w} ${n}번, 이 말로 검색`, onclick: () => searchFor(w),
+      }, h('span', { class: 'bar-label' }, w), h('span', { class: 'bar-track' }, bar), h('span', { class: 'bar-n' }, String(n))));
     })),
   );
 }
 $('month').addEventListener('change', () => { if (session) renderWords(); });
+
+// 자주 나온 말을 누르면 홈 검색으로 넘긴다. 검색어는 해시·저장소에 넣지 않고 입력창 값으로만 쓴다.
+function searchFor(word) {
+  if (!session) return;
+  $('search').value = word;
+  ensureIndexing();
+  if (current.view === 'home') renderList();
+  else location.hash = '#/';
+  setTimeout(() => $('search').focus(), 30);
+}
 
 // ---------------------------------------------------------------- [M] 배지
 function badgeContext() {
@@ -966,9 +1011,11 @@ function showBadges() {
   $('badge-count').textContent = `${BADGES.filter((b) => earned.has(b.id)).length}/${BADGES.length}`;
   $('badge-list').replaceChildren(...BADGES.map((b) => {
     const got = earned.has(b.id);
+    const hidden = b.secret && !got; // 숨은 배지는 얻기 전까지 이름·설명을 가린다
     return h('li', { class: got ? 'badge got' : 'badge' },
       h('span', { class: 'badge-icon', 'aria-hidden': 'true' }, got ? b.icon : '🔒'),
-      h('span', {}, h('strong', {}, b.name), h('span', { class: 'sub' }, got ? b.desc : `아직 — ${b.desc}`)));
+      h('span', {}, h('strong', {}, hidden ? '???' : b.name),
+        h('span', { class: 'sub' }, got ? b.desc : `아직 — ${hidden ? '숨은 업적이에요. 어딘가에서 찾아보세요' : b.desc}`)));
   }));
 }
 

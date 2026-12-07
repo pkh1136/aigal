@@ -1,5 +1,6 @@
 // 업적 배지 설정. 문구와 조건만 여기서 고치면 된다.
 // test에 들어오는 값은 저장된 횟수뿐이다 (글 내용은 들어오지 않는다).
+// secret: true인 배지는 얻기 전까지 이름과 설명을 가린다.
 //   unlocks 잠금 해제 횟수 · readCount 읽은 글 수 · nightReads 새벽 3시대에 읽은 횟수
 //   oldReads 1년 넘은 글을 읽은 횟수 · visitStreak 연속 방문 일수 · konami 숨은 커맨드 · randoms 랜덤 열기 횟수
 export default [
@@ -10,5 +11,5 @@ export default [
   { id: 'attend-7', icon: '📅', name: '연속 7일 출석', desc: '7일 연속으로 보관함을 열었다', test: (s) => s.visitStreak >= 7 },
   { id: 'time-traveler', icon: '⏳', name: '시간 여행자', desc: '도착한 지 1년이 넘은 편지를 열었다', test: (s) => s.oldReads >= 1 },
   { id: 'dice-10', icon: '🎲', name: '운명론자', desc: '랜덤으로 편지를 10번 뽑았다', test: (s) => s.randoms >= 10 },
-  { id: 'konami', icon: '🎮', name: '↑↑↓↓←→←→BA', desc: '숨은 커맨드를 찾아냈다', test: (s) => s.konami >= 1 },
+  { id: 'konami', icon: '🎮', name: '↑↑↓↓←→←→BA', desc: '숨은 커맨드를 찾아냈다', secret: true, test: (s) => s.konami >= 1 },
 ];

@@ -20,21 +20,11 @@
       <a href="#/badges" title="업적 배지">🏅<span class="label"> 배지</span></a>
       <a href="#/quiz" title="도착일 퀴즈">🧠<span class="label"> 퀴즈</span></a>
       <button type="button" class="ghost" data-action="random" title="랜덤 열기 (r)">🎲<span class="label"> 랜덤</span></button>
-      <button type="button" class="ghost" data-action="settings" title="설정" aria-label="설정">⚙</button>
-      <button type="button" class="ghost" data-action="help" title="단축키 (?)" aria-label="단축키 도움말">?</button>
+      <button type="button" class="ghost help-btn" data-action="help" title="단축키 (?)" aria-label="단축키 도움말">?</button>
       <button id="lock" type="button" class="ghost lock-btn" data-action="lock" title="지금 잠그기 (l)">🔒<span class="label"> 지금 잠그기</span></button>
     </nav>
-    <label class="theme-pick" title="테마">
-      <span class="sr-only">테마</span>
-      <select id="theme">
-        <option value="auto">🖥 시스템</option>
-        <option value="light">☀️ 라이트</option>
-        <option value="dark">🌙 다크</option>
-        <option value="gallery">🖼 갤러리 다크</option>
-        <option value="terminal">💚 터미널 그린</option>
-        <option value="crt">📺 레트로 CRT</option>
-      </select>
-    </label>
+    <!-- 설정(테마·자동 잠금)은 잠금 화면에서도 연다 -->
+    <button type="button" class="ghost" data-action="settings" title="설정 (테마·자동 잠금)" aria-label="설정">⚙</button>
   </div>
 </header>
 <div id="progress" class="read-progress" hidden></div>
@@ -94,7 +84,7 @@
     </div>
     <div id="home-main">
       <article id="today" class="card today"></article>
-      <div class="home-grid">
+      <div id="home-grid" class="home-grid">
         <article id="pick" class="card mini"></article>
         <article id="onthisday" class="card mini"></article>
       </div>
@@ -141,22 +131,27 @@
     </nav>
     <div id="frame-status" class="frame-status" aria-live="polite"></div>
     <iframe id="frame" title="게시글" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe>
+    <nav id="pager-bottom" class="pager pager-bottom" aria-label="글 이동 (글 끝)" hidden>
+      <a id="older-bottom" title="이전 글 (k)">‹ 이전 글</a>
+      <a href="#/" data-action="back">← 목록</a>
+      <a id="newer-bottom" title="다음 글 (j)">다음 글 ›</a>
+    </nav>
   </section>
 
   <section id="stats" hidden>
     <article class="card pad">
       <h2>📅 도착 달력</h2>
-      <p class="hint">편지가 온 날을 칠했어요. 칸을 누르면 그날 편지로 가요.</p>
+      <p class="hint">편지가 온 날을 읽음 여부로 칠했어요. 칸을 누르면 그날 편지로 가요.</p>
       <div class="heat-wrap" id="heat-wrap">
         <div id="heat-months" class="heat-months" aria-hidden="true"></div>
         <div id="calendar" class="heat"></div>
       </div>
-      <p class="legend" aria-hidden="true">적음 <i class="cell l0"></i><i class="cell l1"></i><i class="cell l2"></i><i class="cell l3"></i> 많음</p>
+      <p class="legend" aria-hidden="true"><i class="cell unread"></i> 안 읽음 <i class="cell read"></i> 모두 읽음 <i class="cell"></i> 편지 없음 <i class="cell read multi"></i> 2통 이상</p>
     </article>
     <div id="stat-cards" class="stat-cards"></div>
     <article class="card pad">
       <h2>💬 자주 나온 말</h2>
-      <p class="hint">형태소 분석 없이 띄어쓰기·조사만 떼서 센 결과예요. 잠그면 바로 지워져요.</p>
+      <p class="hint">형태소 분석 없이 띄어쓰기·조사만 떼서 센 결과예요. 말을 누르면 그 말이 나온 편지를 찾아요. 잠그면 바로 지워져요.</p>
       <label>기간 <select id="month"></select></label>
       <p id="words-progress" class="hint" aria-live="polite"></p>
       <div id="words"></div>
@@ -203,6 +198,15 @@
 
 <dialog id="settings" aria-labelledby="settings-title">
   <h2 id="settings-title">⚙ 설정</h2>
+  <p><label>테마
+    <select id="theme">
+      <option value="auto">🖥 시스템</option>
+      <option value="light">☀️ 라이트</option>
+      <option value="dark">🌙 다크</option>
+      <option value="gallery">🖼 갤러리 다크</option>
+      <option value="terminal">💚 터미널 그린</option>
+      <option value="crt">📺 레트로 CRT</option>
+    </select></label></p>
   <p><label>자리 비우면 자동 잠금
     <select id="autolock">
       <option value="5">5분</option>
