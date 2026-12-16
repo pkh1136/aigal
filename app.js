@@ -643,8 +643,7 @@ async function showPost(post) {
       else $(id).removeAttribute('href');
     }
   }
-  const frame = $('frame');
-  frame.removeAttribute('srcdoc');
+  let frame = freshFrame();
   frame.hidden = true;
   $('pager-bottom').hidden = true;
   $('show-images').hidden = true;
@@ -668,9 +667,9 @@ async function showPost(post) {
   if (token !== postToken || !session || current.post !== post) return;
   const clean = sanitizeMail(html);
   $('frame-status').replaceChildren();
-  frame.hidden = false;
   $('pager-bottom').hidden = false;
-  frame.srcdoc = clean.page;
+  frame = freshFrame(clean.page);
+  frame.hidden = false;
   imagesLeft = clean.images;
   updateImageButton();
   noteRead(post);
@@ -680,6 +679,20 @@ let imagesLeft = 0;
 function updateImageButton() {
   $('show-images').hidden = imagesLeft <= 0;
   $('show-images').textContent = `🖼 가린 이미지 보기 (${imagesLeft})`;
+}
+
+// iframe의 srcdoc을 바꾸면 브라우저가 "뒤로가기" 기록을 한 칸 더 쌓는다. 그 칸으로 돌아가면
+// 주소는 글 그대로인데 본문 틀만 비어 보인다. 새 iframe은 첫 탐색이 기록을 쌓지 않으므로,
+// 글을 열 때마다 틀을 새로 만들어 끼운다. (sandbox 등 속성은 그대로 복사)
+function freshFrame(srcdoc) {
+  const old = $('frame');
+  const next = old.cloneNode(false);
+  next.style.height = '';
+  next.removeAttribute('srcdoc');
+  if (srcdoc != null) next.srcdoc = srcdoc;
+  next.addEventListener('load', onFrameLoad);
+  old.replaceWith(next);
+  return next;
 }
 
 function fitFrame() {
@@ -749,7 +762,7 @@ function enhanceFrame(doc, post) {
   paint();
 }
 
-$('frame').addEventListener('load', () => {
+function onFrameLoad() {
   const frame = $('frame');
   const doc = frame.contentDocument;
   const post = current.post;
@@ -771,7 +784,7 @@ $('frame').addEventListener('load', () => {
   });
   doc.addEventListener('load', (e) => { if (e.target.tagName === 'IMG') fitFrame(); }, true);
   fitFrame();
-});
+}
 window.addEventListener('resize', fitFrame);
 
 function showAllImages() {
@@ -1122,9 +1135,7 @@ function lockNow(reason = 'manual') {
   listScroll = 0;
   postToken++;
   imagesLeft = 0;
-  const frame = $('frame');
-  frame.removeAttribute('srcdoc');
-  frame.style.height = '';
+  freshFrame(); // 잠그면 본문이 든 틀을 통째로 버린다
   for (const id of ['rows', 'today', 'pick', 'onthisday', 'calendar', 'heat-months', 'stat-cards', 'words', 'month', 'badge-list', 'quiz-box', 'frame-status']) {
     $(id).replaceChildren();
   }
